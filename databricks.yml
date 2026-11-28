@@ -93,6 +93,7 @@ resources:
         gold_schema: ${resources.schemas.gold.name}
         governance_enabled: ${var.governance_enabled}
         config_path: ${workspace.file_path}/configs/config.yml
+        landing_path: /Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}
       libraries:
         - file:
             path: ./src/pipeline/01_bronze_ingesta.py

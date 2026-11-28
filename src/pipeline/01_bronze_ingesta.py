@@ -21,7 +21,7 @@ BRONZE = spark.conf.get("bronze_schema")
 with open(spark.conf.get("config_path"), encoding="utf-8") as f:
     CFG = yaml.safe_load(f)[ENVIRONMENT]
 
-LANDING_PATH = CFG["landing_path"].rstrip("/")
+LANDING_PATH = spark.conf.get("landing_path", CFG["landing_path"]).rstrip("/")
 FOLDERS = CFG["tables"]
 
 
