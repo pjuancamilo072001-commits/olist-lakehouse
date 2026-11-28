@@ -103,18 +103,25 @@ Detalle y justificación por dimensión en [`docs/modelo_dimensional.md`](docs/m
 ## Problemas que encontré y cómo los resolví
 
 Durante el desarrollo aparecieron errores que no se veían en el código, pero sí en los números.
-Así los detecté y corregí:
+Los dos primeros los medí sobre el dataset completo, comparando el diseño anterior con el actual:
 
-| Problema | Síntoma | Solución |
+| Problema | Síntoma (datos reales) | Solución |
 |---|---|---|
-| **Fan-out en el fact.** `orders ⨝ items ⨝ payments ⨝ reviews` sin agregar | En los datos de prueba, 12 filas para 5 pedidos e ingresos de 925 cuando lo cobrado era 430 | Grano explícito, agregación previa y reparto proporcional del pago |
-| **"Retraso" mal definido** como compra → entrega | El % de pedidos con retraso salía ~100% | `delay_days` = entrega real − fecha prometida |
+| **Fan-out en el fact.** `orders ⨝ items ⨝ payments ⨝ reviews` sin agregar | 119.143 filas en vez de 112.650 líneas de pedido. **Ingresos inflados un 28,6%**: 20,58 M frente a 16,01 M realmente cobrados | Grano explícito, agregación previa y reparto proporcional del pago (cuadra con lo cobrado al céntimo de redondeo) |
+| **"Retraso" mal definido** como compra → entrega | **100%** de pedidos "con retraso". El dato real es **6,8%** | `delay_days` = entrega real − fecha prometida |
 | **Versiones SCD2 falsas** | Reingestar el mismo archivo abría una versión nueva | `track_history_column_list` solo con atributos de negocio |
 | **Máscaras aplicadas con `ALTER`** sobre tablas del pipeline | Se perdían tras un refresco y rompían el join del fact | Máscaras en la definición de una capa `*_secure` |
 | **Reseñas partidas** por saltos de línea en el comentario | Filas basura en cuarentena | `multiLine` + `escape` en Auto Loader |
 | **CEP como entero** | `01151` → `1151` | CEP como texto de 5 dígitos |
 
-Cada caso tiene una comprobación en [`tests/local_run.py`](tests/local_run.py).
+Y dos que solo aparecieron al desplegar en Databricks:
+
+| Problema | Síntoma | Solución |
+|---|---|---|
+| **`;` dentro de un literal SQL** | El notebook de gobernanza parte las sentencias por `;` y cortó un `COMMENT` a la mitad: `PARSE_SYNTAX_ERROR` | Sin `;` en los literales de `governance/*.sql` |
+| **Prefijo de los esquemas en modo `development`** | El bundle crea `dev_<usuario>_bronze`, pero la ruta del Volume estaba escrita a mano con `bronze` | La ruta del Volume la calcula el bundle y llega al pipeline como parámetro |
+
+Los casos de modelado tienen una comprobación en [`tests/local_run.py`](tests/local_run.py).
 
 ## Estructura
 
@@ -137,33 +144,33 @@ Cada caso tiene una comprobación en [`tests/local_run.py`](tests/local_run.py).
 
 ## Cómo ejecutarlo
 
-**Requisitos:** workspace con Unity Catalog y serverless, catálogos `olist_dev` / `olist_prd`,
-grupos de cuenta `olist_data_admins` y `olist_analysts`, y la
-[Databricks CLI](https://docs.databricks.com/dev-tools/cli/).
+Probado en **Databricks Free Edition** (serverless, un solo workspace: dev y prd se separan
+por catálogo).
 
-1. Pon tu workspace en los `host` de `databricks.yml` y despliega (crea esquemas, el Volume
-   de aterrizaje, el pipeline y el job):
-   ```bash
-   databricks bundle validate -t dev
-   databricks bundle deploy -t dev
-   ```
+**Preparación (una vez):**
+- Catálogos `olist_dev` y `olist_prd`.
+- Grupos de cuenta `olist_data_admins` (con tu usuario dentro) y `olist_analysts`.
+- Tu workspace en los `host` de `databricks.yml`.
+
+**Despliegue:**
+
+1. Clona el repositorio como **Git folder** en Databricks, abre `databricks.yml` y, en el panel
+   **Deployments**, despliega el target `dev`. Con la CLI es equivalente:
+   `databricks bundle deploy -t dev`.
 2. Descarga el dataset de [Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
-   y sube cada CSV a su carpeta del Volume:
-   ```bash
-   databricks fs cp olist_orders_dataset.csv dbfs:/Volumes/olist_dev/bronze/landing/orders/
-   databricks fs cp olist_customers_dataset.csv dbfs:/Volumes/olist_dev/bronze/landing/customers/
-   # ... una carpeta por tabla, con los nombres de `tables` en configs/config.yml
-   ```
-3. Ejecuta el job:
-   ```bash
-   databricks bundle run lakehouse_workflow -t dev
-   ```
-4. Comprueba el resultado con `sql/validaciones.sql`.
+   y sube cada CSV a su carpeta del Volume `landing`, con los nombres de `tables` en
+   `configs/config.yml` (`orders/`, `customers/`...). En dev el esquema lleva el prefijo del
+   modo desarrollo: `/Volumes/olist_dev/dev_<usuario>_bronze/landing/`.
+3. Ejecuta el job `olist_lakehouse_workflow_dev` (**Run now** o
+   `databricks bundle run lakehouse_workflow -t dev`).
+4. Para promover: despliega el target `prd`, copia los CSV a `/Volumes/olist_prd/bronze/landing/`
+   y ejecuta `olist_lakehouse_workflow_prd`.
+5. Comprueba el resultado con `sql/validaciones.sql`.
 
 Para probar la ingesta incremental, sube un segundo CSV a la misma carpeta y vuelve a lanzar el job:
 solo se procesa el archivo nuevo.
 
-Promoción a producción: [`docs/despliegue.md`](docs/despliegue.md).
+Detalle de la promoción: [`docs/despliegue.md`](docs/despliegue.md).
 
 ## Pruebas
 
@@ -181,8 +188,58 @@ un cliente cambia de ciudad. Valida la lógica, no el motor de Lakeflow. El CI
 
 ## Resultados
 
-<!-- Añade aquí capturas reales: dashboard, grafo del pipeline, event log de calidad,
-     una consulta a dim_customers_secure como usuario no privilegiado. -->
+Ejecución sobre el dataset completo de Olist en Databricks Free Edition.
+
+**Pipeline:** 41 tablas de Bronze a Gold en unos 2,5 minutos (serverless).
+
+![Grafo del pipeline](docs/img/pipeline_grafo.png)
+
+**Promoción a prd:** el mismo código, desplegado cambiando solo el target del bundle.
+
+![Job de prd en verde](docs/img/job_prd.png)
+
+**Validaciones** (`sql/validaciones.sql`, catálogo `olist_prd`):
+
+| Comprobación | Resultado |
+|---|---|
+| `fact_order_items` = líneas de pedido en Silver | 112.650 = 112.650  |
+| `fact_orders` = pedidos distintos | 99.441 = 99.441  |
+| Pago repartido por línea = pago real | 15.846.281,07 frente a 15.846.280,17  (0,90 de redondeo en 112K líneas) |
+| Reseñas multilínea | 99K reseñas en una fila cada una, 0 en cuarentena  |
+| Reglas WARN | ~1,4K avisos en pedidos (desfases del transportista) y 623 en productos (sin categoría o sin traducción): las filas se conservan y se miden en el event log |
+
+![Antes y después de corregir el modelo](docs/img/antes_despues.png)
+
+## Hallazgos de negocio
+
+Lo que responden las vistas de Gold sobre los ~99K pedidos de 2016–2018:
+
+1. **Llegar tarde hunde la reseña.** Los pedidos entregados tarde tienen una nota media de
+   **2,27** frente a **4,29** de los que llegan a tiempo, y **el 62,4% recibe una reseña
+   negativa** (≤ 2), frente al 9,3%: casi 7 veces más. Solo el 6,8% de los pedidos llega tarde,
+   pero acumula **cerca de un tercio (32%) de todas las reseñas negativas**. Cumplir la fecha prometida es la palanca
+   más directa sobre la reputación.
+
+2. **La distancia a São Paulo define el plazo.** SP recibe en **8,7 días** de media; los estados
+   del norte superan los 20 días, y Roraima llega a **29,3** (3,4 veces más). Pero el plazo largo
+   no implica retraso: en AP y AM la entrega es lenta y aun así solo un 3% llega tarde, porque
+   la fecha prometida ya lo contempla.
+
+3. **El problema está en la promesa, no en la distancia.** Los mayores **% de retraso** se dan
+   en el nordeste (Alagoas **21,4%**, Maranhão 17,4%, Sergipe 15,2%) y, sobre todo, en
+   **Río de Janeiro: 12,1%** de retraso con 12.350 pedidos, frente al 4,6% de Minas Gerais con
+   un volumen parecido. RJ suma unos 1.500 pedidos tardíos, casi tantos como SP
+   (unos 1.800) con un tercio de sus pedidos. Es el primer sitio donde revisar el cálculo de la fecha estimada.
+
+4. **Tres estados concentran el 62,5% de los ingresos:** SP (37,4%), RJ (13,4%) y MG (11,7%).
+
+5. **Muebles de oficina: la categoría problemática con volumen.** `office_furniture` tiene un
+   **22,6%** de reseñas negativas sobre 1.263 pedidos reseñados. `fashion_male_clothing` tiene
+   la tasa más alta (26,1%), pero con solo 111 pedidos. Los productos **sin categoría** también
+   reciben más críticas (20,1% sobre 1.439): la calidad del catálogo se nota en la experiencia.
+   *Hipótesis a validar:* en muebles, el tamaño del envío podría elevar los retrasos.
+
+6. **Pico en noviembre de 2017** (Black Friday): **7.423 pedidos**, el máximo de la serie.
 
 ## Limitaciones conocidas
 
@@ -201,3 +258,4 @@ licencia CC BY-NC-SA 4.0.
 ---
 
 **Autor:** Juan Camilo Peña Ayala · [LinkedIn](https://www.linkedin.com/in/juancamiloayala) · [GitHub](https://github.com/pjuancamilo072001-commits)
+
