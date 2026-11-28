@@ -200,4 +200,4 @@ licencia CC BY-NC-SA 4.0.
 
 ---
 
-**Autor:** Juan Camilo Ayala · [LinkedIn](<!-- tu-url -->) · [GitHub](<!-- tu-url -->)
+**Autor:** Juan Camilo Peña Ayala · [LinkedIn](https://www.linkedin.com/in/juancamiloayala) · [GitHub](https://github.com/pjuancamilo072001-commits)
