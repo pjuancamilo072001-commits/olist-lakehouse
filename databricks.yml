@@ -33,21 +33,25 @@ targets:
     mode: development
     default: true
     workspace:
-      host: https://<tu-workspace-dev>.cloud.databricks.com
+      host: https://dbc-e8ac605d-6de0.cloud.databricks.com
     variables:
       environment: dev
       catalog: olist_dev
 
+  # Free Edition: un solo workspace, así que dev y prd comparten host y se
+  # separan por catálogo. En una cuenta empresarial, prd tendría su propio
+  # workspace y un service principal en run_as.
   prd:
     mode: production
     workspace:
-      host: https://<tu-workspace-prd>.cloud.databricks.com
+      host: https://dbc-e8ac605d-6de0.cloud.databricks.com
       root_path: /Workspace/Shared/bundles/${bundle.name}/${bundle.target}
     variables:
       environment: prd
       catalog: olist_prd
-    run_as:
-      service_principal_name: ${var.prd_service_principal}
+    permissions:
+      - level: CAN_MANAGE
+        user_name: pjuancamilo072001@gmail.com
 
 resources:
   # Los esquemas forman parte del despliegue: prd se crea desde cero
@@ -81,7 +85,6 @@ resources:
       serverless: true
       continuous: false
       channel: CURRENT
-      photon: true
       configuration:
         environment: ${var.environment}
         catalog: ${var.catalog}
