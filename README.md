@@ -208,6 +208,17 @@ Ejecución sobre el dataset completo de Olist en Databricks Free Edition.
 | Reseñas multilínea | 99K reseñas en una fila cada una, 0 en cuarentena  |
 | Reglas WARN | ~1,4K avisos en pedidos (desfases del transportista) y 623 en productos (sin categoría o sin traducción): las filas se conservan y se miden en el event log |
 
+**Gobernanza:** la misma consulta sobre `dim_customers_secure`, ejecutada por dos perfiles.
+
+| Administrador (`olist_data_admins`) | Analista (sin privilegios) |
+|---|---|
+| ![Vista de administrador](docs/img/gobernanza_admin.png) | ![Vista de analista](docs/img/gobernanza_analista.png) |
+
+El analista ve `**RESTRINGIDO**` en identificadores y ciudad, solo la región del código
+postal (`04***`) y únicamente clientes de SP. Las políticas aplicadas:
+
+![Máscaras y row filter](docs/img/gobernanza_politicas.png)
+
 ![Antes y después de corregir el modelo](docs/img/antes_despues.png)
 
 ## Hallazgos de negocio
