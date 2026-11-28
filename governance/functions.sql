@@ -13,7 +13,7 @@
 -- Texto PII (identificadores, ciudad): oculto por completo
 CREATE OR REPLACE FUNCTION {catalog}.{gold_schema}.mask_pii_text(value STRING)
 RETURNS STRING
-COMMENT 'Devuelve el valor solo a {privileged_group}; al resto, **RESTRINGIDO**'
+COMMENT 'Devuelve el valor solo a {privileged_group}. Al resto, **RESTRINGIDO**'
 RETURN CASE
     WHEN is_account_group_member('{privileged_group}') THEN value
     ELSE '**RESTRINGIDO**'
@@ -22,7 +22,7 @@ END;
 -- Código postal: se conservan los 2 primeros dígitos (región postal)
 CREATE OR REPLACE FUNCTION {catalog}.{gold_schema}.mask_zip_code(value STRING)
 RETURNS STRING
-COMMENT 'Código postal completo para {privileged_group}; al resto, solo la región (12***)'
+COMMENT 'Código postal completo para {privileged_group}. Al resto, solo la región (12***)'
 RETURN CASE
     WHEN is_account_group_member('{privileged_group}') THEN value
     WHEN value IS NULL THEN NULL
@@ -32,5 +32,5 @@ END;
 -- Row filter: el equipo regional solo ve clientes de su estado
 CREATE OR REPLACE FUNCTION {catalog}.{gold_schema}.filter_by_state(state STRING)
 RETURNS BOOLEAN
-COMMENT '{privileged_group} ve todo; el resto solo filas de {restricted_state}'
+COMMENT '{privileged_group} ve todo. El resto solo filas de {restricted_state}'
 RETURN is_account_group_member('{privileged_group}') OR state = '{restricted_state}';
