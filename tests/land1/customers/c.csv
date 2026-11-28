@@ -1,0 +1,5 @@
+customer_id,customer_unique_id,customer_zip_code_prefix,customer_city,customer_state
+c1,u1,01151,sao paulo,SP
+c2,u2,20231,rio de janeiro,RJ
+c3,u3,99999,nowhere,MG
+,u4,14409,franca,SP

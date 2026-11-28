@@ -1,0 +1,7 @@
+review_id,order_id,review_score,review_comment_title,review_comment_message,review_creation_date,review_answer_timestamp
+r1,o1,5,,,2017-10-11 00:00:00,2017-10-11 10:00:00
+r1b,o1,2,,"cambié de opinión",2017-10-14 00:00:00,2017-10-15 10:00:00
+r2,o2,1,ruim,"Chegou
+atrasado, ""muito"" ruim",2018-03-06 00:00:00,2018-03-07 10:00:00
+r3,o3,abc,,,2018-05-21 00:00:00,2018-05-22 10:00:00
+r6,o6,4,,,2018-07-06 00:00:00,2018-07-07 10:00:00

@@ -1,0 +1,64 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install pyyaml ruff
+
+      - name: Sintaxis Python
+        run: python -m py_compile src/pipeline/*.py src/jobs/*.py
+
+      - name: Lint (errores reales, no estilo)
+        run: ruff check src/   # reglas en ruff.toml
+
+      - name: config.yml válido y con los mismos campos en dev y prd
+        run: |
+          python - <<'EOF'
+          import yaml
+          cfg = yaml.safe_load(open("configs/config.yml"))
+          assert set(cfg) == {"dev", "prd"}, "config.yml debe tener dev y prd"
+          def keys(d, p=""):
+              return {p + k for k in d} | {x for k, v in d.items() if isinstance(v, dict) for x in keys(v, p + k + ".")}
+          assert keys(cfg["dev"]) == keys(cfg["prd"]), "dev y prd tienen claves distintas"
+          print("config.yml OK")
+          EOF
+
+  local-pipeline-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install pyspark==3.5.3 pyyaml
+      - name: Pipeline sobre datos de muestra (dlt simulado)
+        run: python tests/local_run.py
+
+  bundle-validate:
+    # Solo si el repo tiene configurados los secretos del workspace
+    if: ${{ vars.DATABRICKS_HOST != '' }}
+    runs-on: ubuntu-latest
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t dev

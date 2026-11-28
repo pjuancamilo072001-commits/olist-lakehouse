@@ -1,0 +1,143 @@
+# ============================================================
+# Databricks Asset Bundle — Olist Lakehouse
+# ------------------------------------------------------------
+# Promoción dev → prd cambiando SOLO el target:
+#   databricks bundle deploy -t dev
+#   databricks bundle deploy -t prd
+# Lo único que difiere entre entornos son las variables.
+# ============================================================
+
+bundle:
+  name: olist-lakehouse
+
+variables:
+  environment:
+    description: Bloque de configs/config.yml a usar (dev | prd)
+  catalog:
+    description: Catálogo de Unity Catalog del entorno
+  bronze_schema:
+    default: bronze
+  silver_schema:
+    default: silver
+  gold_schema:
+    default: gold
+  governance_enabled:
+    description: Publicar las tablas *_secure con máscaras y row filter
+    default: "true"
+  prd_service_principal:
+    description: Application ID del service principal que ejecuta en prd
+    default: ""
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      host: https://<tu-workspace-dev>.cloud.databricks.com
+    variables:
+      environment: dev
+      catalog: olist_dev
+
+  prd:
+    mode: production
+    workspace:
+      host: https://<tu-workspace-prd>.cloud.databricks.com
+      root_path: /Workspace/Shared/bundles/${bundle.name}/${bundle.target}
+    variables:
+      environment: prd
+      catalog: olist_prd
+    run_as:
+      service_principal_name: ${var.prd_service_principal}
+
+resources:
+  # Los esquemas forman parte del despliegue: prd se crea desde cero
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: ${var.bronze_schema}
+      comment: Datos crudos tal como llegan del origen
+    silver:
+      catalog_name: ${var.catalog}
+      name: ${var.silver_schema}
+      comment: Datos tipados y validados, con tablas de cuarentena
+    gold:
+      catalog_name: ${var.catalog}
+      name: ${var.gold_schema}
+      comment: Modelo dimensional y agregados de negocio
+
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze.name}
+      name: landing
+      volume_type: MANAGED
+      comment: CSV de origen, una carpeta por tabla
+
+  pipelines:
+    olist_pipeline:
+      name: olist_lakehouse_${var.environment}
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
+      continuous: false
+      channel: CURRENT
+      photon: true
+      configuration:
+        environment: ${var.environment}
+        catalog: ${var.catalog}
+        bronze_schema: ${resources.schemas.bronze.name}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
+        governance_enabled: ${var.governance_enabled}
+        config_path: ${workspace.file_path}/configs/config.yml
+      libraries:
+        - file:
+            path: ./src/pipeline/01_bronze_ingesta.py
+        - file:
+            path: ./src/pipeline/02_silver_calidad.py
+        - file:
+            path: ./src/pipeline/03_gold_dimensional.py
+        - file:
+            path: ./src/pipeline/04_gold_materialized_views.sql
+
+  jobs:
+    lakehouse_workflow:
+      name: olist_lakehouse_workflow_${var.environment}
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 30 5 * * ?"
+        timezone_id: America/Bogota
+        pause_status: PAUSED   # se activa a mano en prd
+
+      tasks:
+        # 1. Funciones de máscara y row filter (las tablas *_secure las usan)
+        - task_key: governance_functions
+          notebook_task:
+            notebook_path: ./src/jobs/05_governance_apply.py
+            base_parameters:
+              stage: functions
+              environment: ${var.environment}
+              catalog: ${var.catalog}
+              gold_schema: ${resources.schemas.gold.name}
+              config_path: ${workspace.file_path}/configs/config.yml
+
+        # 2. Pipeline incremental Bronze → Silver → Gold
+        - task_key: refresh_pipeline
+          depends_on:
+            - task_key: governance_functions
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.olist_pipeline.id}
+            full_refresh: false
+
+        # 3. Tags de clasificación y permisos sobre las tablas ya creadas
+        - task_key: governance_post
+          depends_on:
+            - task_key: refresh_pipeline
+          notebook_task:
+            notebook_path: ./src/jobs/05_governance_apply.py
+            base_parameters:
+              stage: post
+              environment: ${var.environment}
+              catalog: ${var.catalog}
+              gold_schema: ${resources.schemas.gold.name}
+              config_path: ${workspace.file_path}/configs/config.yml

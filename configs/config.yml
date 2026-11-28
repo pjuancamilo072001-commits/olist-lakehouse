@@ -1,0 +1,60 @@
+# ============================================================
+# Configuración por entorno
+# ------------------------------------------------------------
+# El catálogo y los esquemas los inyecta el bundle
+# (databricks.yml) como configuración del pipeline. Aquí vive
+# solo lo que cambia por entorno y no es infraestructura de
+# Databricks: rutas de origen, rango de fechas y política
+# de gobernanza.
+# ============================================================
+
+dev:
+  # Carpeta raíz con una subcarpeta por tabla (Auto Loader lee por carpeta).
+  # Volume de Unity Catalog creado por el bundle; también vale una ruta s3:// o abfss://
+  landing_path: /Volumes/olist_dev/bronze/landing
+
+  tables:
+    orders: orders
+    customers: customers
+    products: products
+    sellers: sellers
+    order_items: order_items
+    order_payments: order_payments
+    order_reviews: order_reviews
+    geolocation: geolocation
+    product_category_name_translation: product_category_name_translation
+
+  dim_date:
+    start: "2016-01-01"
+    end: "2020-12-31"
+
+  governance:
+    # Grupo de CUENTA (no de workspace) que ve los datos sin máscara
+    privileged_group: olist_data_admins
+    # Grupo de analistas: recibe SELECT solo sobre la capa de consumo
+    analyst_group: olist_analysts
+    # Política de negocio del row filter: el equipo regional solo ve este estado
+    restricted_state: SP
+
+prd:
+  landing_path: /Volumes/olist_prd/bronze/landing
+
+  tables:
+    orders: orders
+    customers: customers
+    products: products
+    sellers: sellers
+    order_items: order_items
+    order_payments: order_payments
+    order_reviews: order_reviews
+    geolocation: geolocation
+    product_category_name_translation: product_category_name_translation
+
+  dim_date:
+    start: "2016-01-01"
+    end: "2020-12-31"
+
+  governance:
+    privileged_group: olist_data_admins
+    analyst_group: olist_analysts
+    restricted_state: SP
