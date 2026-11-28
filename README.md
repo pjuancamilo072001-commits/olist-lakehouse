@@ -241,6 +241,10 @@ Lo que responden las vistas de Gold sobre los ~99K pedidos de 2016–2018:
 
 6. **Pico en noviembre de 2017** (Black Friday): **7.423 pedidos**, el máximo de la serie.
 
+7. **La fecha prometida es muy conservadora.** En todos los estados, los pedidos llegan de
+   media **entre 10 y 21 días antes** de la fecha estimada. Hay margen para prometer plazos
+   más cortos, una ventaja comercial, sin aumentar los retrasos.
+
 ## Limitaciones conocidas
 
 - Olist no trae fechas de vigencia de negocio: la vigencia SCD2 se basa en la fecha de
@@ -249,7 +253,14 @@ Lo que responden las vistas de Gold sobre los ~99K pedidos de 2016–2018:
   (no tiene fecha ni cliente fiables). Queda visible en la cuarentena de `orders`.
 - El refresco incremental de las Materialized Views lo decide Databricks. Revisa en el event
   log (`planning_information`) qué técnica usó en cada actualización.
+  
+## Dashboard
 
+Dashboard de Databricks (AI/BI) construido sobre las vistas de Gold del catálogo `olist_prd`.
+
+![Dashboard: indicadores, evolución, reseñas, estados y categorías](docs/img/dashboard_1.png)
+
+![Dashboard: ingresos por estado y vendedores con más retrasos](docs/img/dashboard_2.png)
 ## Datos
 
 [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce),
